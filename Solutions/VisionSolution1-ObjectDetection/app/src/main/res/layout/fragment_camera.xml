@@ -3,20 +3,52 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     tools:context=".MainActivity">
 
     <TextureView
         android:id="@+id/surface"
-        android:layout_centerInParent="true"
-        android:layout_width="400dp"
-        android:layout_height="500dp"
-        />
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
     <com.qc.objectdetection.FragmentRender
         android:id="@+id/fragmentRender"
-        android:layout_centerInParent="true"
-        android:layout_width="400dp"
-        android:layout_height="500dp"
-        />
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:background="#80000000"
+        android:padding="20dp">
+
+        <ImageButton
+            android:id="@+id/button_switch_camera"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:contentDescription="@string/switch_camera"
+            android:src="@android:drawable/ic_menu_rotate" />
+
+        <ImageButton
+            android:id="@+id/button_take_picture"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:contentDescription="@string/take_picture"
+            android:src="@android:drawable/ic_menu_camera" />
+
+        <Switch
+            android:id="@+id/switch_object_detection"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:checked="true"
+            android:text="@string/object_detection"
+            android:textColor="@android:color/white" />
+
+    </RelativeLayout>
+
 </RelativeLayout>

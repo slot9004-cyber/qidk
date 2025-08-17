@@ -69,6 +69,7 @@ import android.media.ImageReader;
 import android.support.v4.app.DialogFragment;
 import android.util.Size;
 import android.util.SparseIntArray;
+import android.widget.Switch;
 import android.widget.Toast;
 
 import java.io.File;
@@ -97,8 +98,10 @@ public class CameraFragment extends Fragment
     private Bitmap mModelInputBitmap;
     public int fps=0,frame_count =-1;
     public static char runtime_var;
+    private Switch mObjectDetectionSwitch;
     private Paint mModelBitmapPaint;
     private String mCameraId;
+    private int mLensFacing = CameraCharacteristics.LENS_FACING_BACK;
     private static final SparseIntArray ORIENTATIONS = new SparseIntArray();
     private static final int REQUEST_CAMERA_PERMISSION = 1;
     private static final String FRAGMENT_DIALOG = "dialog";
@@ -447,7 +450,21 @@ public class CameraFragment extends Fragment
         mTextureView = view.findViewById(R.id.surface);
         mTextureView.setSurfaceTextureListener(mSurfaceTextureListener);
         mFragmentRender = view.findViewById(R.id.fragmentRender);
+        mObjectDetectionSwitch = view.findViewById(R.id.switch_object_detection);
+        view.findViewById(R.id.button_switch_camera).setOnClickListener(v -> {
+            if (mLensFacing == CameraCharacteristics.LENS_FACING_BACK) {
+                mLensFacing = CameraCharacteristics.LENS_FACING_FRONT;
+            } else {
+                mLensFacing = CameraCharacteristics.LENS_FACING_BACK;
+            }
+            closeCamera();
+            openCamera(mTextureView.getWidth(), mTextureView.getHeight());
+        });
 
+        view.findViewById(R.id.button_take_picture).setOnClickListener(v -> {
+            mFile = new File(getActivity().getExternalFilesDir(null), "pic_" + System.currentTimeMillis() + ".jpg");
+            lockFocus();
+        });
     }
 
     @Override
@@ -512,7 +529,7 @@ public class CameraFragment extends Fragment
 
                 // We don't use a front facing camera in this sample.
                 Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
-                if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) {
+                if (facing != null && facing != mLensFacing) {
                     continue;
                 }
 
@@ -610,6 +627,10 @@ public class CameraFragment extends Fragment
             return;
         }
         setUpCameraOutputs(width, height);
+        if (mCameraId == null) {
+            showToast("Selected camera not available.");
+            return;
+        }
         configureTransform(width, height);
         Activity activity = getActivity();
         CameraManager manager = (CameraManager) activity.getSystemService(Context.CAMERA_SERVICE);
@@ -1075,18 +1096,19 @@ public class CameraFragment extends Fragment
                 }
                 mModelInputCanvas.drawColor(Color.BLACK);
                 mModelInputCanvas.drawBitmap(compressedBitmap, 0, 0, mModelBitmapPaint);
-                final ArrayList<RectangleBox> boxes;
-                if (frame_count==0){
-                    boxes = mSnpeHelper.snpeInference(mModelInputBitmap, tic, fps);
-                }
-                else{
-                    boxes = mSnpeHelper.snpeInference(mModelInputBitmap, tic, fps);
-                }
 
-//                // [2-45ms] give the bitmap to SNPE for inference
-
-//                // deep copy the results so we can draw the current set while guessing the next set
-                mFragmentRender.makeBoxes(boxes);
+                if (mObjectDetectionSwitch.isChecked()) {
+                    final ArrayList<RectangleBox> boxes;
+                    if (frame_count==0){
+                        boxes = mSnpeHelper.snpeInference(mModelInputBitmap, tic, fps);
+                    }
+                    else{
+                        boxes = mSnpeHelper.snpeInference(mModelInputBitmap, tic, fps);
+                    }
+                    mFragmentRender.makeBoxes(boxes);
+                } else {
+                    mFragmentRender.makeBoxes(null);
+                }
 
             }
         }
