@@ -1,114 +1,209 @@
-![Screenshot](./images/logo-quic-on@h68.png)
+## Object Detection with YoloNAS
+The project is designed to utilize the Qualcomm® Neural Processing SDK for AI, a deep learning software from Snapdragon platforms for Object Detection in Android. The Android application can be designed to use any built-in/connected camera to capture the objects and use Machine Learning model to get the prediction/inference and location of the respective objects.
 
-# Qualcomm® Innovators Development Kit - QIDK
+# Pre-requisites
 
-Qualcomm® Innovators Development Kit (QIDK) provides sample applications to demonstrate the capability of Hardware Accelerators for AI, and Software AI stack.
+* Before starting the Android application, please follow the instructions for setting up Qualcomm Neural Processing SDK using the link provided. https://docs.qualcomm.com/bundle/publicresource/topics/80-63442-2/setup.html?product=1601111740010412
+* Android device 6.0 and above which uses below mentioned Snapdragon processors/Snapdragon HDK with display can be used to test the application
+* Download CocoDataset 2017 and give its path to Generate_DLC.ipynb. Change variable "dataset_path" in Quantization Section in notebook.
 
-This repository contains sample android applications, which are designed to use components from the following products:
+## List of Supported Devices
 
-1. [Qualcomm® Neural Processing SDK for AI](https://docs.qualcomm.com/bundle/publicresource/topics/80-63442-2/introduction.html?product=1601111740010412)
-   Also referred to as SNPE
-2. [Qualcomm® AI Engine Direct SDK](https://docs.qualcomm.com/bundle/publicresource/topics/80-63442-50/introduction.html?product=1601111740009302)
-   Also referred to as QNN
-3. [AI Model Efficiency Tool Kit (AIMET)](https://github.com/quic/aimet)
-4. [AIMET Model Zoo](https://github.com/quic/aimet-model-zoo)
-5. [Android Studio]: (Download link: https://developer.android.com/studio/archive)
-   The recommended version of Android Studio for compiling QIDK Android application is Android Studio Dolphin Version 2021.3.1 Beta 1
+- Snapdragon® SM8550
 
-Contents of this repository are verified on Snapdragon 8 Gen2, and Snapdragon 8 Gen3 platforms. 
-If users want to try this content on other Qualcomm platforms - please do check with the support e-mail mentioned below. 
+The above targets supports the application with CPU, GPU and DSP. For more information on the supported devices, please follow this link
 
-This Repository is divided into following categories
+# Source Overview
 
-## QWA Course - AI on Qualcomm Innovators Development Kit 
+## Source Organization
 
-Qualcomm Wireless Academy has a free course on "AI on Qualcomm Innovators Development Kit".<br><br>
-Course Link : https://qwa.qualcomm.com/course-catalog/AI-on-QIDK
+demo : Contains demo GIF
 
-This course is geared toward AI application developers, university students, and AI enthusiasts.
-This course is applicable, even if a developer is AI SDK on Qualcomm platforms other than QIDK. 
+app : Contains source files in standard Android app format
 
-All QIDK deliverables are covered in this course in detail with hands-on lab sessions. 
+app\src\main\assets : Contains Model binary DLC
 
-### Download AI SDK 
+app\src\main\java\com\qc\objectdetectionYoloNas : Application java source code
 
-Please note the change in steps to download AI SDK (Steps in QWA course will be modified later)
-Users need to follow below procedure do download AI SDK. 
-1. Download sdk from this link https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.35.0.250530/v2.35.0.250530.zip
+app\src\main\cpp : native source code
 
-Or
+sdk: Contains openCV sdk
 
-1. Visit qpm.qualcomm.com
-2. Download AI SDK for Linux (Linux is the host platform for development, QIDK has Android as target platform)
+## DLC Generation
 
-   ![image](https://github.com/user-attachments/assets/dbea8590-1af4-496b-8332-81d1f5640401)
+Run jupyter notebook GenerateDLC.ipynb. This notebook will generate YoloNAS quantized dlc.
+
+YoloNAS model is trained on COCO dataset for 80 classes of everyday objects.
+List of the classes can be found in dataset at : https://cocodataset.org/#explore
+
+## Code Implementation
+
+This application opens a camera preview, collects all the frames and converts them to bitmap. The network is built via Neural Network builder by passing Quant_YoloNas_s_320.dlc as the input. The bitmap is then given to the model for inference, which returns object prediction and localization of the respective object.
 
 
-4. Follow SDK documentation for setup, or refer to QWA course.
-5. Once SDK is setup, please revert back to QWA course for model conversion, and deployment. 
+### Prerequisite for Camera Preview.
 
-## Examples
+Permission to obtain camera preview frames is granted in the following file:
+```python
+/app/src/main/AndroidManifest.xml
+<uses-permission android:name="android.permission.CAMERA" />
+ ```
+In order to use camera2 APIs, add the below feature
+```python
+<uses-feature android:name="android.hardware.camera2" />
+```
+### Loading Model
+Code snippet for neural network connection and loading model:
+```java
+snpe = snpeBuilder.setOutputLayers({})
+            .setPerformanceProfile(zdl::DlSystem::PerformanceProfile_t::BURST)
+            .setExecutionPriorityHint(
+                    zdl::DlSystem::ExecutionPriorityHint_t::HIGH)
+            .setRuntimeProcessorOrder(runtimeList)
+            .setUseUserSuppliedBuffers(useUserSuppliedBuffers)
+            .setPlatformConfig(platformConfig)
+            .setInitCacheMode(useCaching)
+            .setCPUFallbackMode(true)
+            .setUnconsumedTensorsAsOutputs(true) //To get output from two nodes
+            .build();  //builds the network
+```
+### Preprocessing
+The bitmap image is passed as openCV Mat to native and then converted to BGR Mat of size 320x320x3. Basic image processing depends on the kind of input shape required by the model, then writing that processed image into application buffer.
+```java
+    cv::Mat img320;
+    cv::resize(img,img320,cv::Size(320,320),cv::INTER_LINEAR);
 
-Contain examples to use features of above SDKs
+    float inputScale = 0.00392156862745f;    //normalization value, this is 1/255
 
-|   Type    | SDK   |   Details   |   Link |
-|  :---:    |    :---:   |    :---:  |   :---:  |
-|  Model    | AI Engine Direct |  Model - EnhancementGAN | [ReadMe](./Examples/QNN-Model-Example-EnhancementGAN/README.md) |
-|  Model    | AI Engine Direct  |  Model - SESR | [ReadMe](./Examples/QNN-Model-Example-SESR/README.md) |
-| Android App | NA | Python pre/post in Android App | [ReadMe](./Examples/Python-ASR-wav2vec2/README.md) |
+    float * accumulator = reinterpret_cast<float *> (&dest_buffer[0]);
 
-## Model Enablement
+    //opencv read in BGRA by default
+    cvtColor(img320, img320, CV_BGRA2BGR);
+    LOGI("num of channels: %d",img320.channels());
+    int lim = img320.rows*img320.cols*3;
+    for(int idx = 0; idx<lim; idx++)
+        accumulator[idx]= img320.data[idx]*inputScale;
+ ```
 
-Contains examples for : 
+ ## PostProcessing
+ This included getting the class with highest confidence for each 2100 boxes and applying Non-Max Suppression to remove overlapping boxes.
 
-1. Using models, that are not directly supported with AI SDK
-2. Debug Quantizatin accuracy loss
+ ```python
+ for(int i =0;i<(2100);i++)
+    {
+        int start = i*80;
+        int end = (i+1)*80;
 
-|   Type    | SDK   |   Details   |   Link |
-|  :---:    |    :---:   |    :---:  |   :---:  |
-| Model Conversion Guide | Neural Processing SDK | Model-Accuracy-Mixed-Precision | [ReadMe](./Model-Enablement/Model-Accuracy-Mixed-Precision/README.md)|
-| Model Conversion Guide | Neural Processing SDK | Model-Conversion-Layer-Replacement | [ReadMe](./Model-Enablement/Model-Conversion-Layer-Replacement/README.md)|
-| Model Conversion Guide | Neural Processing SDK | Model-Conversion-UDO-SELU | [ReadMe](./Model-Enablement/Model-Conversion-UDO-SELU/README.md)|
+        auto it = max_element (BBout_class.begin()+start, BBout_class.begin()+end);
+        int index = distance(BBout_class.begin()+start, it);
 
-## Solutions
+        std::string classname = classnamemapping[index];
+        if(*it>=0.5 )
+        {
+            int x1 = BBout_boxcoords[i * 4 + 0];
+            int y1 = BBout_boxcoords[i * 4 + 1];
+            int x2 = BBout_boxcoords[i * 4 + 2];
+            int y2 = BBout_boxcoords[i * 4 + 3];
+            Boxlist.push_back(BoxCornerEncoding(x1, y1, x2, y2,*it,classname));
+        }
+    }
 
-Contain end-to-end ready-to-run solutions
+    std::vector<BoxCornerEncoding> reslist = NonMaxSuppression(Boxlist,0.20);
+```
+then we just scale the coords for original image
 
-|   Type     | Solution   |   SDK   |sdk version|   API   | Model   |   ReadMe |  Demo   |
-|  :---:     |    :---:   |    :---:  |    :---:  |    :---:  |    :---:  |   :---:  |  :---:  |
-|  NLP       | Question Answering       |  Neural Processing SDK | v2.35.0 |Native API | Electra-small     |  [ReadMe](./Solutions/NLPSolution1-QuestionAnswering/README.md) |   [Demo](./Solutions/NLPSolution1-QuestionAnswering/README.md#qa-app-workflow)   |
-|  NLP       | Sentiment Analysis       |  Neural Processing SDK | v2.35.0 | Native API | MobileBERT     |  [ReadMe](./Solutions/NLPSolution2-SentimentAnalysis/README.md)  |   [Demo](./Solutions/NLPSolution2-SentimentAnalysis/README.md#sa-app-workflow)   |
-|  NLP       | ASR  | Neural Processing SDK | v2.35.0 | Native API | Whisper | [ReadMe](./Solutions/NLPSolution3-AutomaticSpeechRecognition-Whisper/README.md) | [Demo](./Solutions/NLPSolution3-AutomaticSpeechRecognition-Whisper/README.md#Result) |                   
-|  Vision    | Object Detection       |  Neural Processing SDK | v2.10.0 |   Java API  | Mobilenet SSD V2    | [ReadMe](./Solutions/VisionSolution1-ObjectDetection/README.md) |   [Demo](./Solutions/VisionSolution1-ObjectDetection/demo/ObjectDetection-Demo.gif)   |
-|  Vision    | Object Detection YoloNAS | Neural Processing SDK | v2.35.0 | Native API | YoloNAS| [ReadMe](./Solutions/VisionSolution1-ObjectDetection-YoloNas/README.md)| [Demo](./Solutions/VisionSolution1-ObjectDetection-YoloNas/demo/ObjectDetectYoloNAS.gif)|
-|  Vision    | Image Super Resolution       |Neural Processing SDK | v2.35.0 |   Java API | SESR XL    | [ReadMe](./Solutions/VisionSolution2-ImageSuperResolution/README.md) |   [Demo](./Solutions/VisionSolution2-ImageSuperResolution/demo/VisionSolution2-ImageSuperResolution.gif)   |
-|  Vision    | Image Enhancement       |Neural Processing SDK | v2.35.0 |  Java API | EnhancedGAN    | [ReadMe](./Solutions/VisionSolution3-ImageEnhancement/README.md)  |   [Demo](./Solutions/VisionSolution3-ImageEnhancement/demo/VisionSolution3-ImageEnhancement.gif)   |
-|  Vision    | Pose Estimation |Neural Processing SDK| v2.35.0 | Native API|YoloNAS + HRNet| [ReadMe](./Solutions/VisionSolution4-PoseEstimation/README.md)|[Demo](./Solutions/VisionSolution4-PoseEstimation/demo/PoseDetectionYoloNas.gif)|
-|  Vision    | Detection Transformer | Neural Processing SDK | v2.35.0 | Native API | DETR | [ReadMe](./Solutions/VisionSolution1-ObjectDetection-DETR/README.md) | [Demo](./Solutions/VisionSolution1-ObjectDetection-DETR/demo/ObjectDetectDETR.avi)|
+```python
+        float top,bottom,left,right;
+        left = reslist[k].y1 * ratio_1;   //y1
+        right = reslist[k].y2 * ratio_1;  //y2
 
-## Tools
+        bottom = reslist[k].x1 * ratio_2;  //x1
+        top = reslist[k].x2 * ratio_2;   //x2
+```
 
-Contain tools to simplify workflow
+## Drawing bounding boxes
 
-|   Tool    | SDK   | Version   |   Details   |   Link |
-|  :---:    |    :---:   |    :---:   |    :---:  |   :---:  |
-|  PySNPE   | Neural Processing SDK  | - |Python Interface to SDK tools | [ReadMe](./Tools/pysnpe_utils/README.md) |
-|  snpe_qnn_docker    | Neural Processing SDK <br>&<br> AI Engine Direct  | 2.35.0+ | Docker container for SDK | [ReadMe](./Tools/snpe_qnn_docker/README.md) |
-|  snpe-helper    | Neural Processing SDK  |  - |Python wrapper for C++ API | [ReadMe](./Tools/snpe-helper/README.md) |
+```python
+ RectangleBox rbox = boxlist.get(j);
+            float y = rbox.left;
+            float y1 = rbox.right;
+            float x =  rbox.top;
+            float x1 = rbox.bottom;
 
-## Report Issues
+            String fps_textLabel = "FPS: "+String.valueOf(rbox.fps);
+            canvas.drawText(fps_textLabel,10,70,mTextColor);
 
-All deliverables were periodically verified on latest Qualcomm AI Stack SDK releases. 
-Please report any issues in _issues_ section of GitHub repository. 
+            String processingTimeTextLabel= rbox.processing_time+"ms";
 
-Pls write to qidk@qti.qualcomm.com for any questions/suggestions
+            canvas.drawRect(x1, y, x, y1, mBorderColor);
+            canvas.drawText(rbox.label,x1+10, y+40, mTextColor);
+            canvas.drawText(processingTimeTextLabel,x1+10, y+90, mTextColor);
+```
 
-## Team
+# Build and run with Android Studio
 
-Qualcomm Innovators Development Kit (QIDK) software repository is a project maintained by Qualcomm Innovation Center, Inc.
+## Build APK file with Android Studio
 
-## License 
+1. Clone QIDK repo.
 
-Please see the [LICENSE](LICENSE) for more details.
+2. Run below script, from the directory where it is present, to resolve dependencies of this project.
 
-###### *Qualcomm Neural Processing SDK, and Qualcomm Innovators Development Kit are products of Qualcomm Technologies, Inc. and/or its subsidiaries. AIMET is a product of Qualcomm Innovation Center, Inc.*
+* This will copy snpe-release.aar file from $SNPE_ROOT to "snpe-release" directory in Android project.
+
+	**NOTE - If you are using SNPE version less than 2.12, please change following line in resolveDependencies.sh.**
+	```
+	From: cp $SNPE_ROOT/lib/android/snpe-release.aar snpe-release
+	To : cp $SNPE_ROOT/android/snpe-release.aar snpe-release
+	```
+* Download opencv and paste to sdk directory, to enable OpenCv for android Java.
+
+```java
+	bash resolveDependencies.sh
+```
+
+
+3. Run jupyter notebook GenerateDLC.ipynb to generate DLC(s) for quantized YOLO_NAS DLC. Also, **change the dataset_path with Dataset Path**.
+* This script generates required dlc(s) and paste them to appropriate location.
+
+
+4. Do gradle sync
+5. Compile the project.
+6. Output APK file should get generated : app-debug.apk
+7. Prepare the Qualcomm Innovators development kit to install the application (Do not run APK on emulator)
+
+8. If Unsigned or Signed DSP runtime is not getting detected, then please check the logcat logs for the FastRPC error. DSP runtime may not get detected due to SE Linux security policy. Please try out following commands to set permissive SE Linux policy.
+
+It is recommended to run below commands.
+```java
+adb disable-verity
+adb reboot
+adb root
+adb remount
+adb shell setenforce 0
+```
+
+9. Install and test application : app-debug.apk
+```java
+adb install -r -t app-debug.apk
+```
+
+10. launch the application
+
+Following is the basic "Object Detection" Android App
+
+1. On first launch of application, user needs to provide camera permissions
+2. Camera will open and pose will be seen, if human is visible on the screen
+3. User can select appropriate run-time for model, and observe performance difference
+
+Same results for the application are :
+
+## Demo of the application
+![Screenshot](.//demo/ObjectDetectYoloNAS.gif)
+
+# References
+1. SSD - Single shot Multi box detector - https://arxiv.org/pdf/1512.02325.pdf
+2. https://github.com/Deci-AI/super-gradients
+3. https://zenodo.org/record/7789328
+
+
+###### *Snapdragon and Qualcomm Neural Processing SDK are products of Qualcomm Technologies, Inc. and/or its subsidiaries.*
